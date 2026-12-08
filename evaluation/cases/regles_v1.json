@@ -1,0 +1,273 @@
+{
+  "nom": "regles_v1",
+  "description": "Cas synthétiques (100 % fictifs) évaluant la couche vérification + décision à partir d'extractions simulées. N'évalue ni Docling ni le LLM.",
+  "base": {
+    "formulaire_inscription": {
+      "nom": "Ndiaye",
+      "prenom": "Awa",
+      "date_naissance": "2001-02-03",
+      "adresse": "5 rue des Manguiers Dakar",
+      "diplome": "Baccalauréat"
+    },
+    "piece_identite": {
+      "nom": "Ndiaye",
+      "prenom": "Awa",
+      "date_naissance": "2001-02-03",
+      "numero_piece": "FICTIF-0001"
+    },
+    "releve_notes": {
+      "nom": "Ndiaye",
+      "prenom": "Awa",
+      "diplome": "Baccalauréat",
+      "annee_obtention": 2020,
+      "moyenne": 13.5
+    },
+    "justificatif_domicile": {
+      "nom": "Ndiaye",
+      "prenom": "Awa",
+      "adresse": "5 rue des Manguiers Dakar"
+    }
+  },
+  "cases": [
+    {
+      "id": "R01",
+      "description": "Dossier parfait",
+      "pieces": {},
+      "expected": {
+        "decision": "conforme",
+        "needs_human_review": false,
+        "anomalies": []
+      }
+    },
+    {
+      "id": "R02",
+      "description": "Pièce d'identité manquante",
+      "pieces": {
+        "piece_identite": null
+      },
+      "expected": {
+        "decision": "incomplet",
+        "needs_human_review": true,
+        "anomalies": [
+          "MISSING_PIECE_IDENTITE"
+        ]
+      }
+    },
+    {
+      "id": "R03",
+      "description": "Nom différent entre formulaire et pièce d'identité",
+      "pieces": {
+        "piece_identite": {
+          "nom": "Sarr"
+        }
+      },
+      "expected": {
+        "decision": "a_verifier",
+        "needs_human_review": true,
+        "anomalies": [
+          "MISMATCH_NOM"
+        ]
+      }
+    },
+    {
+      "id": "R04",
+      "description": "Date de naissance incohérente",
+      "pieces": {
+        "piece_identite": {
+          "date_naissance": "2000-11-30"
+        }
+      },
+      "expected": {
+        "decision": "a_verifier",
+        "needs_human_review": true,
+        "anomalies": [
+          "MISMATCH_DATE_NAISSANCE"
+        ]
+      }
+    },
+    {
+      "id": "R05",
+      "description": "Relevé avec année d'obtention future",
+      "pieces": {
+        "releve_notes": {
+          "annee_obtention": 2099
+        }
+      },
+      "expected": {
+        "decision": "a_verifier",
+        "needs_human_review": true,
+        "anomalies": [
+          "INVALID_ANNEE_DIPLOME"
+        ]
+      }
+    },
+    {
+      "id": "R06",
+      "description": "Justificatif de domicile absent",
+      "pieces": {
+        "justificatif_domicile": null
+      },
+      "expected": {
+        "decision": "incomplet",
+        "needs_human_review": true,
+        "anomalies": [
+          "MISSING_JUSTIFICATIF_DOMICILE"
+        ]
+      }
+    },
+    {
+      "id": "R08",
+      "description": "Adresse différente entre formulaire et justificatif",
+      "pieces": {
+        "justificatif_domicile": {
+          "adresse": "12 avenue Cheikh Anta Diop Thiès"
+        }
+      },
+      "expected": {
+        "decision": "a_verifier",
+        "needs_human_review": true,
+        "anomalies": [
+          "MISMATCH_ADRESSE"
+        ]
+      }
+    },
+    {
+      "id": "R09",
+      "description": "Deux pièces manquantes",
+      "pieces": {
+        "piece_identite": null,
+        "releve_notes": null
+      },
+      "expected": {
+        "decision": "incomplet",
+        "needs_human_review": true,
+        "anomalies": [
+          "MISSING_PIECE_IDENTITE",
+          "MISSING_RELEVE_NOTES"
+        ]
+      }
+    },
+    {
+      "id": "R10",
+      "description": "Prénom différent entre pièces",
+      "pieces": {
+        "releve_notes": {
+          "prenom": "Aminata"
+        }
+      },
+      "expected": {
+        "decision": "a_verifier",
+        "needs_human_review": true,
+        "anomalies": [
+          "MISMATCH_PRENOM"
+        ]
+      }
+    },
+    {
+      "id": "R12",
+      "description": "Formulaire illisible (aucun champ extrait) + nom incohérent entre identité et relevé",
+      "pieces": {
+        "formulaire_inscription": {
+          "nom": null,
+          "prenom": null,
+          "date_naissance": null,
+          "adresse": null,
+          "diplome": null
+        },
+        "releve_notes": {
+          "nom": "Sarr"
+        }
+      },
+      "expected": {
+        "decision": "a_verifier",
+        "needs_human_review": true,
+        "anomalies": [
+          "MISMATCH_NOM"
+        ]
+      }
+    },
+    {
+      "id": "R13",
+      "description": "Variante d'écriture : accent présent sur une pièce seulement (Sène / SENE)",
+      "pieces": {
+        "formulaire_inscription": {
+          "nom": "Sène"
+        },
+        "piece_identite": {
+          "nom": "SENE"
+        },
+        "releve_notes": {
+          "nom": "Sène"
+        },
+        "justificatif_domicile": {
+          "nom": "Sène"
+        }
+      },
+      "expected": {
+        "decision": "conforme",
+        "needs_human_review": false,
+        "anomalies": []
+      }
+    },
+    {
+      "id": "R14",
+      "description": "Variante d'écriture : prénom composé avec espace double sur une pièce",
+      "pieces": {
+        "formulaire_inscription": {
+          "prenom": "Fatou Binetou"
+        },
+        "piece_identite": {
+          "prenom": "Fatou  Binetou"
+        },
+        "releve_notes": {
+          "prenom": "fatou binetou"
+        },
+        "justificatif_domicile": {
+          "prenom": "Fatou Binetou"
+        }
+      },
+      "expected": {
+        "decision": "conforme",
+        "needs_human_review": false,
+        "anomalies": []
+      }
+    },
+    {
+      "id": "R15",
+      "description": "Variante d'écriture : adresse avec ponctuation différente",
+      "pieces": {
+        "justificatif_domicile": {
+          "adresse": "5, rue des Manguiers, Dakar"
+        }
+      },
+      "expected": {
+        "decision": "conforme",
+        "needs_human_review": false,
+        "anomalies": []
+      }
+    },
+    {
+      "id": "R16",
+      "description": "Variante d'écriture : prénom composé avec trait d'union vs espace",
+      "pieces": {
+        "formulaire_inscription": {
+          "prenom": "Awa-Marie"
+        },
+        "piece_identite": {
+          "prenom": "Awa Marie"
+        },
+        "releve_notes": {
+          "prenom": "Awa-Marie"
+        },
+        "justificatif_domicile": {
+          "prenom": "Awa-Marie"
+        }
+      },
+      "expected": {
+        "decision": "conforme",
+        "needs_human_review": false,
+        "anomalies": []
+      }
+    }
+  ]
+}

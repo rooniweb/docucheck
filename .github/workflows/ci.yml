@@ -32,6 +32,10 @@ jobs:
         run: |
           pytest tests/ -v --cov=api --cov-report=term-missing --cov-report=xml
 
+      - name: Run evaluation harness (rules layer)
+        run: |
+          python -m evaluation.run --json eval-results.json >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload coverage
         uses: codecov/codecov-action@v4
         with:
@@ -75,4 +79,4 @@ jobs:
         run: pip install ruff
 
       - name: Run ruff
-        run: ruff check api/ tests/
+        run: ruff check api/ tests/ evaluation/
