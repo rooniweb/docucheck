@@ -5,6 +5,7 @@ from api.models.schemas import (
     Anomalie,
     DocumentExtraction,
     DocumentType,
+    FieldEvidence,
     VerificationResult,
 )
 
@@ -23,6 +24,7 @@ def verify(extractions: list[DocumentExtraction]) -> VerificationResult:
 
     anomalies.extend(_check_completeness(extractions))
     anomalies.extend(_check_consistency(extractions))
+    anomalies.extend(_check_grounding(extractions))
 
     is_complete = not any(a.code.startswith("MISSING_") for a in anomalies)
     is_consistent = not any(a.code.startswith("MISMATCH_") for a in anomalies)
@@ -32,6 +34,41 @@ def verify(extractions: list[DocumentExtraction]) -> VerificationResult:
         is_complete=is_complete,
         is_consistent=is_consistent,
     )
+
+
+def _evidence(doc: DocumentExtraction | None, champ: str) -> list[FieldEvidence]:
+    """Provenance du champ `champ` dans la pièce `doc` (vide si non calculée)."""
+    if doc is None:
+        return []
+    return [ev for ev in doc.evidence if ev.champ == champ]
+
+
+def _first_page(evidence: list[FieldEvidence]) -> int | None:
+    return next((ev.page for ev in evidence if ev.page is not None), None)
+
+
+def _check_grounding(extractions: list[DocumentExtraction]) -> list[Anomalie]:
+    """Signale (niveau info) les valeurs extraites introuvables dans le texte source.
+
+    Niveau `info` en J1 : n'influence pas le score de confiance tant que le taux de
+    faux positifs n'a pas été mesuré sur le jeu d'évaluation bout en bout.
+    """
+    anomalies: list[Anomalie] = []
+    for doc in extractions:
+        for ev in doc.evidence:
+            if not ev.found:
+                anomalies.append(Anomalie(
+                    code="CHAMP_NON_LOCALISE",
+                    message=(
+                        f"Valeur extraite '{ev.valeur}' ({ev.champ}) introuvable "
+                        f"dans le texte de {doc.filename}"
+                    ),
+                    severity="info",
+                    piece=doc.filename,
+                    champ=ev.champ,
+                    evidence=[ev],
+                ))
+    return anomalies
 
 
 def _check_completeness(extractions: list[DocumentExtraction]) -> list[Anomalie]:
@@ -96,6 +133,8 @@ def _cross_check_names(docs: list[DocumentExtraction]) -> list[Anomalie]:
                 severity="error",
                 piece=doc.filename,
                 champ="nom",
+                page=_first_page(_evidence(doc, "nom")),
+                evidence=_evidence(reference, "nom") + _evidence(doc, "nom"),
             ))
         if ref_prenom and cur_prenom and ref_prenom != cur_prenom:
             anomalies.append(Anomalie(
@@ -107,6 +146,8 @@ def _cross_check_names(docs: list[DocumentExtraction]) -> list[Anomalie]:
                 severity="error",
                 piece=doc.filename,
                 champ="prenom",
+                page=_first_page(_evidence(doc, "prenom")),
+                evidence=_evidence(reference, "prenom") + _evidence(doc, "prenom"),
             ))
 
     return anomalies
@@ -129,7 +170,13 @@ def _check_dates(by_type: dict[DocumentType, DocumentExtraction]) -> list[Anomal
                 code="MISMATCH_DATE_NAISSANCE",
                 message=f"Date de naissance différente : {dob_f} (formulaire) vs {dob_i} (identité)",
                 severity="error",
+                piece=identite.filename,
                 champ="date_naissance",
+                page=_first_page(_evidence(identite, "date_naissance")),
+                evidence=(
+                    _evidence(formulaire, "date_naissance")
+                    + _evidence(identite, "date_naissance")
+                ),
             ))
 
     # Année d'obtention du diplôme cohérente (pas dans le futur)
@@ -142,6 +189,8 @@ def _check_dates(by_type: dict[DocumentType, DocumentExtraction]) -> list[Anomal
                 severity="error",
                 piece=releve.filename,
                 champ="annee_obtention",
+                page=_first_page(_evidence(releve, "annee_obtention")),
+                evidence=_evidence(releve, "annee_obtention"),
             ))
 
     return anomalies
@@ -165,7 +214,10 @@ def _check_address(by_type: dict[DocumentType, DocumentExtraction]) -> list[Anom
                     code="MISMATCH_ADRESSE",
                     message="Adresse peu cohérente entre le formulaire et le justificatif de domicile",
                     severity="warning",
+                    piece=domicile.filename,
                     champ="adresse",
+                    page=_first_page(_evidence(domicile, "adresse")),
+                    evidence=_evidence(formulaire, "adresse") + _evidence(domicile, "adresse"),
                 ))
 
     return anomalies
