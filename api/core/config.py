@@ -12,6 +12,14 @@ class Settings(BaseSettings):
     llm_model: str = "ollama/mistral"
     confidence_threshold: float = 0.80
 
+    # Stockage local (dossiers traités + piste d'audit) — SQLite en J1
+    data_dir: str = "data"
+    store_path: str = "data/docucheck.db"
+
+    # Garde-fous de l'API
+    max_upload_mb: int = 20
+    max_files_per_dossier: int = 10
+
     # Contrôle des logs
     log_level: str = "INFO"
 

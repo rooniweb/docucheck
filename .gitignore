@@ -30,3 +30,6 @@ Thumbs.db
 # IDE
 .vscode/
 .idea/
+
+# Base locale (dossiers traités + piste d'audit)
+data/*.db
