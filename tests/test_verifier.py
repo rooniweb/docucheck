@@ -44,3 +44,19 @@ def test_annee_diplome_futur_detectee(complete_consistent_extractions):
     result = verify(exts)
     codes = [a.code for a in result.anomalies]
     assert "INVALID_ANNEE_DIPLOME" in codes
+
+
+def test_variantes_ecriture_nom_non_signalees(complete_consistent_extractions):
+    """Accents, tirets et espaces multiples ne sont pas des incohérences."""
+    exts = list(complete_consistent_extractions)
+    variants = {DocumentType.IDENTITE: ("DIALLÔ", "Mamadou-Lamine"),
+                DocumentType.FORMULAIRE: ("Diallo", "Mamadou  Lamine"),
+                DocumentType.RELEVE: ("diallo", "MAMADOU LAMINE")}
+    for i, e in enumerate(exts):
+        if e.doc_type in variants:
+            nom, prenom = variants[e.doc_type]
+            exts[i] = e.model_copy(update={"fields": e.fields.model_copy(
+                update={"nom": nom, "prenom": prenom})})
+    result = verify(exts)
+    codes = [a.code for a in result.anomalies]
+    assert "MISMATCH_NOM" not in codes and "MISMATCH_PRENOM" not in codes

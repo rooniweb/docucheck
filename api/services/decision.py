@@ -41,7 +41,10 @@ def decide(verification: VerificationResult) -> DossierDecisionResult:
     else:
         decision = DossierDecision.A_VERIFIER
 
-    needs_human = score < settings.confidence_threshold
+    # Revue humaine si la confiance est sous le seuil OU si la décision est « à vérifier » :
+    # une erreur non bloquante pour le score (ex. année future) ne doit jamais être
+    # acceptée sans regard humain.
+    needs_human = score < settings.confidence_threshold or decision == DossierDecision.A_VERIFIER
 
     return DossierDecisionResult(
         decision=decision,

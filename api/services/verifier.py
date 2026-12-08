@@ -1,4 +1,6 @@
 """Règles de vérification : complétude du dossier et cohérence entre pièces."""
+import re
+import unicodedata
 from datetime import date
 
 from api.models.schemas import (
@@ -101,9 +103,16 @@ def _check_consistency(extractions: list[DocumentExtraction]) -> list[Anomalie]:
 
 
 def _normalize(value: str | None) -> str:
+    """Majuscules, sans accents ; tirets et espaces multiples ramenés à un espace.
+
+    Évite les faux MISMATCH sur des variantes d'écriture d'un même nom (Sène / SENE,
+    Awa-Marie / Awa Marie), fréquentes entre pièces et après OCR.
+    """
     if not value:
         return ""
-    return value.strip().upper()
+    nfkd = unicodedata.normalize("NFKD", value)
+    no_accents = "".join(c for c in nfkd if not unicodedata.combining(c))
+    return re.sub(r"[\s\-]+", " ", no_accents).strip().upper()
 
 
 def _cross_check_names(docs: list[DocumentExtraction]) -> list[Anomalie]:
