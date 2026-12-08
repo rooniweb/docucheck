@@ -6,6 +6,8 @@
 
 Pipeline IA de bout en bout pour contrôler des dossiers d'inscription dans un établissement d'enseignement supérieur : parsing documentaire (PDF natifs + scannés), extraction LLM structurée, vérification par règles métier, décision confiance-seuil et rapport d'anomalies.
 
+Depuis le jalon J1 : **file de validation humaine** des cas douteux, **piste d'audit chaînée** (qui, quoi, quand) et **provenance** de chaque valeur jusqu'à l'extrait source (pièce, page, position). Voir [Évolutions et roadmap](#évolutions-et-roadmap).
+
 ---
 
 ## Schéma du flux
@@ -45,8 +47,8 @@ Pipeline IA de bout en bout pour contrôler des dossiers d'inscription dans un �
           │  (moteur règles) │  conforme / incomplet / à vérifier
           └────────┬─────────┘  + score de confiance [0,1]
                    │
-          score < 0.80 ──► revue humaine (n8n routing)
-                   │
+   score < seuil ou « à vérifier » ──► file de revue humaine (GET /reviews)
+                   │                  + piste d'audit chaînée (GET /dossiers/{id}/audit)
                    ▼
           ┌──────────────────┐
           │     Rapport      │  anomalies (pièce + page + champ)
@@ -75,9 +77,33 @@ docker compose up
 
 ---
 
+## API : revue humaine et audit (J1)
+
+| Méthode | Route | Usage |
+|---|---|---|
+| POST | `/dossiers/upload` | Soumettre les PDF d'un dossier (multipart) |
+| GET | `/dossiers?status=en_attente_revue` | Lister les dossiers par statut |
+| GET | `/dossiers/{id}` | Rapport complet : anomalies avec provenance (pièce, page, extrait) |
+| GET | `/reviews` | File de revue, dossiers les moins confiants en premier |
+| POST | `/reviews/{id}/decision` | Décision du valideur — commentaire obligatoire s'il contredit la décision automatique |
+| GET | `/dossiers/{id}/audit` | Piste d'audit + `chain_valid` (détection d'altération) |
+
+```bash
+curl -F dossier_id=D03 -F files=@formulaire.pdf -F files=@cni.pdf \
+     -F files=@releve.pdf -F files=@quittance.pdf http://localhost:8000/dossiers/upload
+curl http://localhost:8000/reviews
+curl -X POST http://localhost:8000/reviews/D03/decision -H 'Content-Type: application/json' \
+     -d '{"reviewer": "agent1", "decision": "conforme", "comment": "Nom d'"'"'usage vérifié"}'
+curl http://localhost:8000/dossiers/D03/audit
+```
+
+> L'identité du valideur est déclarative en J1 : l'API n'a pas encore d'authentification (prévue en J4).
+
+---
+
 ## Données synthétiques
 
-Le jeu de test comprend 12 dossiers entièrement fictifs dans `data/synthetic/`, couvrant :
+Le jeu de dossiers PDF entièrement fictifs prévu dans `data/synthetic/` (12 dossiers, **génération prévue au jalon J2**) couvrira :
 
 | Cas | Description | Anomalie attendue |
 |-----|-------------|-------------------|
@@ -98,7 +124,17 @@ Le jeu de test comprend 12 dossiers entièrement fictifs dans `data/synthetic/`,
 
 ## Résultats d'évaluation
 
-> *Mesures sur le jeu synthétique — à compléter après construction.*
+### Couche vérification + décision (mesurée)
+
+```bash
+python -m evaluation.run            # rapport Markdown ; --json chemin.json pour l'export
+```
+
+Le harnais rejoue 14 cas synthétiques (`evaluation/cases/regles_v1.json`, dont 4 variantes d'écriture) à partir d'**extractions simulées** : il ne mesure ni l'OCR ni le LLM. À sa première exécution, il a révélé deux défauts, corrigés depuis : un dossier « à vérifier » pouvait échapper à la revue humaine, et des variantes d'écriture d'un même nom (accents, tirets, espaces) produisaient de fausses incohérences. Sur ce jeu, tous les cas sont désormais corrects et aucun dossier non conforme n'est accepté sans revue (garde-fou vérifié en CI). Ce jeu, petit et étiqueté par l'auteur des règles, sert de test de non-régression ; détails dans [docs/PRD.md](docs/PRD.md#81-mesures-disponibles).
+
+### Bout en bout (PDF → décision)
+
+> *À mesurer au jalon J2, avec les PDF synthétiques.*
 
 ### Classement des dossiers
 
@@ -148,7 +184,7 @@ pytest tests/ -v
 docker compose exec api pytest tests/ -v
 ```
 
-Les tests unitaires (`tests/test_verifier.py`, `tests/test_decision.py`) ne nécessitent **ni LLM ni Docling** : ils testent les règles Python pures sur des fixtures en mémoire.
+Les tests ne nécessitent **ni LLM ni Docling** : règles (`test_verifier.py`), décision (`test_decision.py`), provenance (`test_provenance.py`), stockage et chaîne d'audit (`test_store.py`), harnais d'évaluation (`test_evaluation.py`) et parcours API complet avec Docling et le LLM simulés (`test_api.py` : upload → file de revue → décision → audit, cas d'erreur).
 
 ---
 
@@ -158,6 +194,25 @@ Les tests unitaires (`tests/test_verifier.py`, `tests/test_decision.py`) ne néc
 - **Docling OCR** : la précision dépend de la qualité du scan. Les PDFs très dégradés (< 150 dpi) peuvent produire des extractions partielles.
 - **Données synthétiques uniquement** : aucune donnée réelle n'a été utilisée.
 - **Open WebUI** : l'interrogation NL des dossiers traités suppose une intégration RAG (pipeline à connecter) — non finalisée dans cette version.
+- **Persistance** : SQLite (`data/docucheck.db`) en J1, donc une seule instance de l'API ; PostgreSQL prévu en J4.
+- **Sécurité** : pas encore d'authentification sur l'API, CORS ouvert, identifiants par défaut dans `docker-compose.yml` — à durcir avant tout usage hors démonstration (voir [docs/TRD.md](docs/TRD.md#11-sécurité-et-données-personnelles)).
+
+---
+
+## Évolutions et roadmap
+
+Le cadrage produit et technique est décrit dans :
+
+- [docs/PRD.md](docs/PRD.md) — problème, utilisateurs, exigences MoSCoW, critères d'acceptation, métriques de succès ;
+- [docs/TRD.md](docs/TRD.md) — architecture actuelle et cible, modèle de données, API, sécurité, tests, risques.
+
+| Jalon | Contenu | Statut |
+|---|---|---|
+| J0 — Socle | Pipeline Docling → LLM → règles → décision, API, Docker Compose, CI | Livré |
+| J1 — Confiance et traçabilité | File de revue humaine avec seuil, piste d'audit chaînée, provenance des champs, robustesse API, harnais d'évaluation des règles | Livré |
+| J2 — Évaluation bout en bout | PDF synthétiques avec vérité terrain, précision d'extraction, coût et latence mesurés par modèle | Prévu |
+| J3 — Extensibilité | Profils de dossiers déclaratifs (inscription, KYC générique) | Prévu |
+| J4 — Production | Authentification et rôles, PostgreSQL, rétention, OpenTelemetry | Prévu |
 
 ---
 
@@ -168,11 +223,14 @@ docucheck/
 ├── api/                  # Service FastAPI
 │   ├── core/config.py    # Paramètres (pydantic-settings)
 │   ├── models/schemas.py # Types Pydantic
-│   ├── routers/          # Endpoints REST
-│   └── services/         # Pipeline : docling_client, extractor, verifier, decision
+│   ├── routers/          # Endpoints REST : dossiers, reviews (revue humaine)
+│   └── services/         # Pipeline : docling_client, extractor, provenance, verifier,
+│                         #   decision, store (SQLite + audit chaîné)
 ├── litellm/config.yaml   # Passerelle LLM (Ollama + OpenAI)
-├── data/synthetic/       # Dossiers fictifs pour les tests
-├── tests/                # Tests pytest (règles + décision)
+├── data/synthetic/       # Dossiers fictifs (génération prévue en J2)
+├── docs/                 # PRD.md et TRD.md
+├── evaluation/           # Harnais d'évaluation + cas synthétiques
+├── tests/                # Tests pytest (règles, décision, provenance, audit, API)
 ├── .github/workflows/    # CI (tests + build Docker)
 ├── docker-compose.yml    # Stack complète
 └── .env.example
