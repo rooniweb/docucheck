@@ -138,7 +138,7 @@ Le harnais rejoue 14 cas synthétiques (`evaluation/cases/regles_v1.json`, dont 
 
 ### Classement des dossiers
 
-| Métrique | Ollama/Mistral | OpenAI GPT-4o-mini |
+| Métrique | Ollama/Qwen3.5-2B | OpenAI GPT-6 Luna |
 |----------|----------------|--------------------|
 | Taux de bonne décision | — | — |
 | Précision extraction nom | — | — |
@@ -146,7 +146,7 @@ Le harnais rejoue 14 cas synthétiques (`evaluation/cases/regles_v1.json`, dont 
 
 ### Coût et latence (par dossier, 4 pièces)
 
-| Métrique | Ollama local | GPT-4o-mini API |
+| Métrique | Ollama local | GPT-6 Luna API |
 |----------|-------------|-----------------|
 | Latence totale | — | — |
 | Latence Docling / page | — | — |
@@ -162,8 +162,8 @@ Le harnais rejoue 14 cas synthétiques (`evaluation/cases/regles_v1.json`, dont 
 |--------|-------------|------|
 | Parsing | [Docling Serve](https://github.com/DS4SD/docling) | PDF natifs + OCR, JSON structuré |
 | LLM gateway | [LiteLLM](https://github.com/BerriAI/litellm) | Bascule Ollama ↔ OpenAI, suivi coûts |
-| LLM local | [Ollama](https://ollama.com/) + Mistral 7B | Inférence sans GPU obligatoire |
-| LLM cloud | OpenAI GPT-4o-mini | Fallback et comparatif |
+| LLM local | [Ollama](https://ollama.com/) + Qwen3.5-2B | Inférence sans GPU obligatoire |
+| LLM cloud | OpenAI GPT-6 Luna | Fallback et comparatif |
 | Orchestration | [n8n](https://n8n.io/) | Webhook, routing, alertes |
 | API | FastAPI + Pydantic v2 | Service Python, schémas validés |
 | Décision | TypeSafe Jev | Score de confiance pondéré |

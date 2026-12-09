@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     docling_base_url: str = "http://localhost:5001"
     database_url: str = "postgresql://docucheck:docucheck@localhost:5432/docucheck"
 
-    llm_model: str = "ollama/mistral"
+    llm_model: str = "ollama/qwen3.5:2b"
     confidence_threshold: float = 0.80
 
     # Stockage local (dossiers traités + piste d'audit) — SQLite en J1

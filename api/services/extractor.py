@@ -89,9 +89,9 @@ async def extract_fields(doc: ParsedDocument) -> DocumentExtraction:
 
 
 def _estimate_cost(usage: dict, model: str) -> float:
-    """Estimation grossière si LiteLLM ne retourne pas le coût."""
+    """Estimation grossière si LiteLLM ne retourne pas le coût (tarif GPT-6 Luna : 0,10 $ / 0,50 $ par million de jetons)."""
     if "gpt" in model.lower():
-        input_cost = usage.get("prompt_tokens", 0) * 0.5 / 1_000_000
-        output_cost = usage.get("completion_tokens", 0) * 1.5 / 1_000_000
+        input_cost = usage.get("prompt_tokens", 0) * 0.10 / 1_000_000
+        output_cost = usage.get("completion_tokens", 0) * 0.50 / 1_000_000
         return round(input_cost + output_cost, 8)
     return 0.0

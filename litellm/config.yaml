@@ -1,8 +1,8 @@
 model_list:
   # Modèle local Ollama (défaut, sans GPU)
-  - model_name: ollama/mistral
+  - model_name: ollama/qwen3.5:2b
     litellm_params:
-      model: ollama/mistral
+      model: ollama/qwen3.5:2b
       api_base: http://ollama:11434
 
   - model_name: ollama/llama3.2
@@ -11,23 +11,23 @@ model_list:
       api_base: http://ollama:11434
 
   # Modèle OpenAI (fallback payant, si OPENAI_API_KEY présente)
-  - model_name: openai/gpt-4o-mini
+  - model_name: openai/gpt-6-luna
     litellm_params:
-      model: gpt-4o-mini
+      model: gpt-6-luna
       api_key: os.environ/OPENAI_API_KEY
 
   # vLLM (optionnel — décommenter si GPU disponible)
-  # - model_name: vllm/mistral
+  # - model_name: vllm/qwen3.5-2b
   #   litellm_params:
-  #     model: openai/mistralai/Mistral-7B-Instruct-v0.3
+  #     model: openai/Qwen/Qwen3.5-2B
   #     api_base: http://vllm:8001/v1
   #     api_key: none
 
 litellm_settings:
   # Bascule automatique vers OpenAI si Ollama échoue (timeout, OOM)
   fallbacks:
-    - ollama/mistral:
-        - openai/gpt-4o-mini
+    - ollama/qwen3.5:2b:
+        - openai/gpt-6-luna
 
   # Suivi des coûts et de la latence
   success_callback: []
@@ -35,6 +35,9 @@ litellm_settings:
 
   # Logs structurés JSON pour les métriques
   json_logs: true
+
+  # Ignore les paramètres non pris en charge (ex. temperature=0 sur GPT-6 Luna, modèle de raisonnement)
+  drop_params: true
 
 general_settings:
   master_key: sk-docucheck
