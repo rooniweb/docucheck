@@ -12,33 +12,9 @@ Depuis le jalon J1 : **file de validation humaine** des cas douteux, **piste d'a
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    U["Établissement<br/>dépôt des PDF du dossier"] --> N8N["n8n<br/>webhook et routage"]
-    N8N --> API["API FastAPI<br/>POST /dossiers/upload"]
+![Architecture de DocuCheck](docs/schema-architecture.svg)
 
-    subgraph PIPE["Pipeline de contrôle"]
-        direction TB
-        DOC["Docling Serve<br/>OCR + extraction structurée"]
-        CLS["Classifier<br/>type de pièce"]
-        EXT["Extractor<br/>LLM + schéma Pydantic"]
-        PROV["Provenance<br/>pièce · page · position"]
-        VER["Verifier<br/>complétude + cohérence inter-pièces"]
-        DEC["Décision pondérée<br/>TypeSafe Jev · score de confiance"]
-        DOC --> CLS --> EXT --> PROV --> VER --> DEC
-    end
-
-    API --> DOC
-    EXT <--> GW["Passerelle LiteLLM<br/>suivi des coûts · bascule de modèle"]
-    GW --> LOC["LLM local<br/>Ollama · Qwen3.5-2B"]
-    GW --> CLOUD["LLM cloud<br/>GPT-6 Luna"]
-
-    DEC -->|"conforme ou incomplet"| REP["Rapport d'anomalies<br/>pièce · page · champ<br/>coût · latence · modèle"]
-    DEC -->|"à vérifier ou score sous le seuil"| REV["File de revue humaine<br/>GET /reviews"]
-    REV -->|"décision du valideur"| AUD[("SQLite<br/>dossiers + piste d'audit chaînée")]
-    REP --> AUD
-    AUD -.->|"prévu"| UI["Open WebUI<br/>questions en langage naturel"]
-```
+<sub>Schéma modifiable : ouvrir <code>docs/schema-architecture.excalidraw</code> sur <a href="https://excalidraw.com">excalidraw.com</a>.</sub>
 
 Chaque décision automatique est traçable jusqu'à l'extrait source ; tout dossier douteux passe par un valideur humain avant d'être clos.
 
