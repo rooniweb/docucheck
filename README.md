@@ -10,51 +10,37 @@ Depuis le jalon J1 : **file de validation humaine** des cas douteux, **piste d'a
 
 ---
 
-## Schéma du flux
+## Architecture
 
+```mermaid
+flowchart TB
+    U["Établissement<br/>dépôt des PDF du dossier"] --> N8N["n8n<br/>webhook et routage"]
+    N8N --> API["API FastAPI<br/>POST /dossiers/upload"]
+
+    subgraph PIPE["Pipeline de contrôle"]
+        direction TB
+        DOC["Docling Serve<br/>OCR + extraction structurée"]
+        CLS["Classifier<br/>type de pièce"]
+        EXT["Extractor<br/>LLM + schéma Pydantic"]
+        PROV["Provenance<br/>pièce · page · position"]
+        VER["Verifier<br/>complétude + cohérence inter-pièces"]
+        DEC["Décision pondérée<br/>TypeSafe Jev · score de confiance"]
+        DOC --> CLS --> EXT --> PROV --> VER --> DEC
+    end
+
+    API --> DOC
+    EXT <--> GW["Passerelle LiteLLM<br/>suivi des coûts · bascule de modèle"]
+    GW --> LOC["LLM local<br/>Ollama · Qwen3.5-2B"]
+    GW --> CLOUD["LLM cloud<br/>GPT-6 Luna"]
+
+    DEC -->|"conforme ou incomplet"| REP["Rapport d'anomalies<br/>pièce · page · champ<br/>coût · latence · modèle"]
+    DEC -->|"à vérifier ou score sous le seuil"| REV["File de revue humaine<br/>GET /reviews"]
+    REV -->|"décision du valideur"| AUD[("SQLite<br/>dossiers + piste d'audit chaînée")]
+    REP --> AUD
+    AUD -.->|"prévu"| UI["Open WebUI<br/>questions en langage naturel"]
 ```
-                ┌─────────┐
-  PDF × N  ──► │  n8n    │  webhook — dépose le dossier
-                └────┬────┘
-                     │
-                     ▼
-          ┌──────────────────┐
-          │  Docling Serve   │  OCR + extraction structurée
-          │  (Docker, REST)  │  → JSON : texte, tableaux, positions
-          └────────┬─────────┘
-                   │  ParsedDocument (par pièce)
-                   ▼
-          ┌──────────────────┐
-          │   Classifier     │  identification du type de pièce
-          │   (règles Python)│  formulaire / identité / relevé / domicile
-          └────────┬─────────┘
-                   │
-                   ▼
-          ┌──────────────────┐
-          │    Extractor     │  LLM via LiteLLM
-          │  (LLM + Pydantic)│  → CandidatFields validé
-          └────────┬─────────┘   (nom, prénom, dob, diplôme…)
-                   │
-                   ▼
-          ┌──────────────────┐
-          │    Verifier      │  règles Python
-          │                  │  complétude + cohérence inter-pièces
-          └────────┬─────────┘
-                   │
-                   ▼
-          ┌──────────────────┐
-          │  TypeSafe Jev    │  décision pondérée
-          │  (moteur règles) │  conforme / incomplet / à vérifier
-          └────────┬─────────┘  + score de confiance [0,1]
-                   │
-   score < seuil ou « à vérifier » ──► file de revue humaine (GET /reviews)
-                   │                  + piste d'audit chaînée (GET /dossiers/{id}/audit)
-                   ▼
-          ┌──────────────────┐
-          │     Rapport      │  anomalies (pièce + page + champ)
-          │                  │  + métriques : coût, latence, modèle
-          └──────────────────┘
-```
+
+Chaque décision automatique est traçable jusqu'à l'extrait source ; tout dossier douteux passe par un valideur humain avant d'être clos.
 
 ---
 
