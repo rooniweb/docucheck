@@ -23,12 +23,15 @@ services:
     restart: unless-stopped
 
   docling:
-    image: ds4sd/docling-serve:latest
+    # Image officielle Docling Serve, variante CPU (sans GPU) ; avec GPU NVIDIA :
+    # quay.io/docling-project/docling-serve
+    image: quay.io/docling-project/docling-serve-cpu:latest
     container_name: docucheck-docling
     ports:
       - "5001:5001"
     environment:
-      - DOCLING_SERVE_ENABLE_UI=true
+      # Interface de test du parsing sur http://localhost:5001/ui
+      - DOCLING_SERVE_ENABLE_UI=1
     restart: unless-stopped
 
   litellm:
