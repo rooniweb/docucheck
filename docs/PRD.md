@@ -74,7 +74,7 @@ interface web dédiée aux valideurs (l'API et l'OpenAPI `/docs` en tiennent lie
 | ID | Exigence | Statut |
 |---|---|---|
 | F-01 | Soumettre un dossier par upload multipart ou par référence de fichiers (webhook) | **Livré** |
-| F-02 | Parser chaque pièce (Docling Serve, OCR) et classer son type | **Livré** (classification par mots-clés) |
+| F-02 | Parser chaque pièce (Docling Serve, OCR) et classer son type | **Livré** (classification par mots-clés) — client aligné sur l'API v1 de Docling Serve (sorties JSON + texte), testé sur une réponse au format officiel ; pas encore exécuté contre un serveur réel |
 | F-03 | Extraire les champs candidat en JSON validé par schéma (LLM via LiteLLM) | **Livré** |
 | F-04 | Contrôler la complétude (pièces obligatoires) | **Livré** |
 | F-05 | Contrôler la cohérence inter-pièces (nom, prénom, date de naissance, adresse, année de diplôme) | **Livré** — comparaison des noms insensible aux accents/tirets/espaces depuis J1 |
@@ -84,7 +84,7 @@ interface web dédiée aux valideurs (l'API et l'OpenAPI `/docs` en tiennent lie
 | F-09 | Décision du valideur enregistrée avec identité, horodatage et commentaire ; commentaire obligatoire en cas de dérogation à la décision automatique | **Livré** (J1) — identité déclarative, sans authentification |
 | F-10 | Piste d'audit append-only de chaque étape (réception, parsing, extraction, vérification, décision, revue) | **Livré** (J1) |
 | F-11 | Détection d'altération de la piste d'audit | **Livré** (J1) — chaîne de hash SHA-256 par dossier |
-| F-12 | Provenance : chaque valeur extraite et chaque anomalie renvoient à la pièce, la page, la position et l'extrait source | **Livré** (J1) — rattachement déterministe par recherche de texte |
+| F-12 | Provenance : chaque valeur extraite et chaque anomalie renvoient à la pièce, la page, la position et l'extrait source | **Livré** (J1) — rattachement déterministe par recherche de texte, dans les textes et les cellules de tableaux ; bbox en points, origine en haut à gauche |
 | F-13 | Rapport par dossier : anomalies, métriques de latence, tokens, coût, modèle | **Livré** |
 | F-14 | Harnais d'évaluation reproductible | **Partiel** — couche règles + décision livrée (J1) ; bout en bout PDF → décision prévu (J2) |
 
@@ -198,7 +198,7 @@ normalisation des noms R13/R14/R16). Ce jeu sert de test de non-régression, pas
 |---|---|---|
 | **J0 — Socle** | Pipeline Docling → LLM → règles → décision, API FastAPI, pile Docker Compose, CI | **Livré** |
 | **J1 — Confiance et traçabilité** | Piste d'audit chaînée, file de revue humaine avec seuil, provenance des champs, robustesse API, harnais d'évaluation de la couche règles | **Livré** |
-| **J2 — Évaluation bout en bout** | Générateur de dossiers PDF synthétiques (natifs + scans dégradés) avec vérité terrain ; évaluation PDF → décision par modèle (Ollama vs API) ; mesures réelles de précision, coût, latence ; intégration de la qualité d'extraction au score | Prévu |
+| **J2 — Évaluation bout en bout** | Prérequis fait : client Docling aligné sur l'API v1 de Docling Serve (lecture du DoclingDocument : textes, tableaux, page + bbox). À faire : générateur de dossiers PDF synthétiques (natifs + scans dégradés) avec vérité terrain ; évaluation PDF → décision par modèle (Ollama vs API) ; mesures réelles de précision, coût, latence ; intégration de la qualité d'extraction au score | Partiel |
 | **J3 — Extensibilité** | Profils de dossiers déclaratifs (pièces, champs, règles, seuil) ; profil « inscription » migré ; profil d'exemple « KYC générique » ; classification de pièces par profil | Prévu |
 | **J4 — Production** | Authentification et rôles, PostgreSQL, rétention/purge, OpenTelemetry, workflow n8n de notification versionné, durcissement de la configuration Docker | Prévu |
 

@@ -47,7 +47,7 @@ flowchart LR
 | Service | Rôle | Statut |
 |---|---|---|
 | `api` | Pipeline, file de revue, audit | **Livré** |
-| `docling` | Parsing PDF + OCR | **Livré** (client HTTP ; non exécuté en CI) |
+| `docling` | Parsing PDF + OCR (image officielle `quay.io/docling-project/docling-serve-cpu`) | **Livré** (client HTTP aligné sur l'API v1 ; non exécuté en CI) |
 | `litellm` + `ollama` | Passerelle LLM, modèle local, fallback OpenAI | **Livré** (configuration ; non exécuté en CI) |
 | `postgres` | Base pour n8n ; base `docucheck` créée mais **non utilisée par l'API** en J1 | Partiel |
 | `n8n` | Webhook / routage | Partiel — aucun workflow versionné dans le dépôt |
@@ -80,8 +80,8 @@ HTTP aujourd'hui), PostgreSQL, profils de dossiers, authentification, observabil
 |---|---|---|
 | `api/routers/dossiers.py` | Upload/submit, validation des entrées, orchestration persistance + audit, lecture des dossiers et de l'audit | Livré |
 | `api/routers/reviews.py` | File de revue et décisions des valideurs | Livré (J1) |
-| `api/services/pipeline.py` | Enchaîne parsing → extraction → provenance → vérification → décision ; émet les événements d'audit via un callback ; convertit les erreurs HTTP amont en `UpstreamError` | Livré |
-| `api/services/docling_client.py` | Appel Docling Serve, conversion en `ParsedDocument`, classification par mots-clés | Livré |
+| `api/services/pipeline.py` | Enchaîne parsing → extraction → provenance → vérification → décision ; émet les événements d'audit via un callback ; convertit les erreurs amont (HTTP, conversion Docling échouée) en `UpstreamError` | Livré |
+| `api/services/docling_client.py` | Appel Docling Serve (`POST /v1/convert/file`, une option par champ multipart, sorties `json` + `text`), conversion du DoclingDocument en `ParsedDocument` (textes et cellules de tableaux avec page + bbox), classification par mots-clés ; statut `failure` / `skipped` → `DoclingConversionError` (502) | Livré |
 | `api/services/extractor.py` | Prompt d'extraction, appel LiteLLM (`temperature=0`, `response_format=json_object`), validation Pydantic, mode dégradé si JSON invalide | Livré |
 | `api/services/provenance.py` | Rattache chaque valeur extraite à l'élément Docling source | Livré (J1) |
 | `api/services/verifier.py` | Règles de complétude, cohérence, ancrage (`CHAMP_NON_LOCALISE`) | Livré |
@@ -95,6 +95,9 @@ HTTP aujourd'hui), PostgreSQL, profils de dossiers, authentification, observabil
 ### 4.1 Objets métier (Pydantic, `api/models/schemas.py`)
 
 - `ParsedDocument` : sortie Docling (texte brut, éléments `{page, bbox, text}`, tableaux, latence).
+  Les éléments viennent de `json_content.texts` et des cellules de `json_content.tables` ; la
+  bbox est `[l, t, r, b]` en points, ramenée à une origine en haut à gauche (Docling exprime
+  souvent les bbox des PDF depuis le bas de la page) ; elle est omise si la hauteur de page manque.
 - `CandidatFields` : champs extraits (nom, prénom, date de naissance, adresse, diplôme…).
 - `FieldEvidence` *(J1)* : `{champ, valeur, piece, found, page, bbox, extrait}`.
 - `DocumentExtraction` : champs + métadonnées LLM (modèle, tokens, coût, latence) + `evidence[]`.
@@ -134,7 +137,7 @@ champ par champ en J1. Les colonnes requêtées (statut, confiance) sont dénorm
 
 | Méthode | Route | Description | Codes |
 |---|---|---|---|
-| POST | `/dossiers/upload` | Multipart : PDF + `dossier_id` optionnel | 200, 409 doublon, 413 trop gros, 415 non PDF, 422 id/nombre invalide, 502 amont, 500 |
+| POST | `/dossiers/upload` | Multipart : PDF + `dossier_id` optionnel | 200, 409 doublon, 413 trop gros, 415 non PDF, 422 id/nombre invalide, 502 amont (service injoignable ou conversion Docling échouée), 500 |
 | POST | `/dossiers/submit` | JSON : chemins de fichiers **sous `DATA_DIR`** | 200, 400 chemin refusé/introuvable, 409, 422, 502, 500 |
 | GET | `/dossiers` | Liste, filtre `status`, pagination `limit`/`offset` | 200 |
 | GET | `/dossiers/{id}` | Résumé + rapport | 200, 404 |
@@ -167,8 +170,8 @@ Contrat complet : OpenAPI généré par FastAPI (`/docs`).
 
 Approche déterministe, sans appel LLM supplémentaire : normalisation (casse, accents,
 ponctuation légère, espaces), génération de variantes de formatage (dates `dd/mm/yyyy`,
-`dd-mm-yyyy`, ISO… ; décimales point/virgule), recherche dans les éléments Docling (donne page
-+ bbox), puis repli sur le texte brut (extrait sans position).
+`dd-mm-yyyy`, ISO… ; décimales point/virgule), recherche dans les éléments Docling — textes puis
+cellules de tableaux (donne page + bbox) —, puis repli sur le texte brut (extrait sans position).
 
 Une valeur introuvable produit `found=false` et une anomalie `CHAMP_NON_LOCALISE` de niveau
 `info`. Elle n'influence pas encore le score : son taux de faux positifs (reformulations
@@ -254,6 +257,7 @@ Aujourd'hui, les pièces requises, les champs et les règles sont codés pour l'
 | Niveau | Contenu | Dépendances externes |
 |---|---|---|
 | Unitaires | Règles (`test_verifier`), décision (`test_decision`), provenance (`test_provenance`), store + chaîne d'audit (`test_store`) | Aucune |
+| Client Docling | Requête multipart envoyée à `/v1/convert/file` ; lecture d'une réponse au format Docling Serve v1 (fixture dont le `json_content` est construit avec docling-core 2.110, schéma DoclingDocument 1.13.0) ; bbox, textes de repli, statuts d'échec (`test_docling_client`) | Aucune : transport HTTP simulé (`httpx.MockTransport`) |
 | Intégration API | Upload → rapport → file → revue → audit ; erreurs (415, 413, 409, 422, 400, 502) ; assainissement des noms (`test_api`) | Aucune : Docling et LLM simulés par monkeypatch |
 | Évaluation règles | `python -m evaluation.run` ; garde-fou CI : zéro acceptation automatique à tort (`test_evaluation`) | Aucune |
 | Évaluation bout en bout | PDF synthétiques → Docling → LLM → décision, par modèle | Prévu (J2) — nécessite la pile Docker et un modèle |
@@ -282,10 +286,13 @@ puis construit l'image Docker.
 | Provenance par sous-chaîne | Faux « localisé » sur valeurs courtes | Mesure J2 ; correspondance restreinte au voisinage du libellé si nécessaire |
 | Altération de la base par un administrateur | Audit réécrit | Ancrage externe des hash (J4) |
 | Dérive de versions des images `latest` (Docling, LiteLLM, n8n…) | Comportement non reproductible | Épingler les versions d'images (J4) |
+| Évolution du format de réponse de Docling Serve | Texte vide ⇒ pièces classées « inconnu » ⇒ faux « incomplet » | Test sur une réponse au format officiel (`test_docling_client`) ; exécution réelle prévue en J2 |
 
 ## 16. Limites connues (J1)
 
 - Pas d'exécution réelle de Docling ni d'un LLM dans les tests : ces intégrations sont
-  simulées. Aucune mesure de précision d'extraction, de coût ou de latence réelle n'a encore été faite.
+  simulées. Le client Docling suit le format documenté de l'API v1 mais n'a pas encore été
+  exécuté contre un serveur réel. Aucune mesure de précision d'extraction, de coût ou de
+  latence réelle n'a encore été faite.
 - Le jeu `regles_v1` (14 cas) est petit et étiqueté par l'auteur des règles.
 - Les PDF synthétiques annoncés dans `data/synthetic/` ne sont pas encore générés (J2).

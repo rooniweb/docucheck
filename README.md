@@ -32,7 +32,7 @@ docker compose up
 | API FastAPI   | http://localhost:8000/docs   | Soumettre un dossier, lire le rapport|
 | n8n           | http://localhost:5678        | Webhook + routage                    |
 | Open WebUI    | http://localhost:3000        | Interroger les dossiers en langage naturel |
-| Docling UI    | http://localhost:5001        | Tester le parsing seul               |
+| Docling UI    | http://localhost:5001/ui     | Tester le parsing seul               |
 | LiteLLM       | http://localhost:4000        | Passerelle LLM                       |
 
 > **GPU (optionnel)** : décommentez la section `deploy.resources` dans `docker-compose.yml` pour Ollama, et la section `vllm` dans `litellm/config.yaml` pour vLLM.
@@ -146,7 +146,7 @@ pytest tests/ -v
 docker compose exec api pytest tests/ -v
 ```
 
-Les tests ne nécessitent **ni LLM ni Docling** : règles (`test_verifier.py`), décision (`test_decision.py`), provenance (`test_provenance.py`), stockage et chaîne d'audit (`test_store.py`), harnais d'évaluation (`test_evaluation.py`) et parcours API complet avec Docling et le LLM simulés (`test_api.py` : upload → file de revue → décision → audit, cas d'erreur).
+Les tests ne nécessitent **ni LLM ni Docling** : règles (`test_verifier.py`), décision (`test_decision.py`), provenance (`test_provenance.py`), stockage et chaîne d'audit (`test_store.py`), harnais d'évaluation (`test_evaluation.py`), client Docling Serve (`test_docling_client.py` : requête multipart et lecture d'une réponse au format de l'API v1, fixture construite avec docling-core) et parcours API complet avec Docling et le LLM simulés (`test_api.py` : upload → file de revue → décision → audit, cas d'erreur).
 
 ---
 
@@ -154,6 +154,7 @@ Les tests ne nécessitent **ni LLM ni Docling** : règles (`test_verifier.py`), 
 
 - **vLLM** : non testé (machine de dev sans GPU NVIDIA). La configuration est documentée dans `litellm/config.yaml` ; l'activation nécessite une machine avec driver CUDA.
 - **Docling OCR** : la précision dépend de la qualité du scan. Les PDFs très dégradés (< 150 dpi) peuvent produire des extractions partielles.
+- **Docling Serve** : le client suit le format documenté de l'API v1 (`/v1/convert/file`, sorties JSON + texte) et il est testé sur une réponse construite avec docling-core, mais il n'a pas encore été exécuté contre un serveur Docling réel (prévu au jalon J2).
 - **Données synthétiques uniquement** : aucune donnée réelle n'a été utilisée.
 - **Open WebUI** : l'interrogation NL des dossiers traités suppose une intégration RAG (pipeline à connecter) — non finalisée dans cette version.
 - **Persistance** : SQLite (`data/docucheck.db`) en J1, donc une seule instance de l'API ; PostgreSQL prévu en J4.
@@ -172,7 +173,7 @@ Le cadrage produit et technique est décrit dans :
 |---|---|---|
 | J0 — Socle | Pipeline Docling → LLM → règles → décision, API, Docker Compose, CI | Livré |
 | J1 — Confiance et traçabilité | File de revue humaine avec seuil, piste d'audit chaînée, provenance des champs, robustesse API, harnais d'évaluation des règles | Livré |
-| J2 — Évaluation bout en bout | PDF synthétiques avec vérité terrain, précision d'extraction, coût et latence mesurés par modèle | Prévu |
+| J2 — Évaluation bout en bout | Client Docling aligné sur l'API v1 de Docling Serve (fait) ; PDF synthétiques avec vérité terrain, précision d'extraction, coût et latence mesurés par modèle (à faire) | Partiel |
 | J3 — Extensibilité | Profils de dossiers déclaratifs (inscription, KYC générique) | Prévu |
 | J4 — Production | Authentification et rôles, PostgreSQL, rétention, OpenTelemetry | Prévu |
 
@@ -190,9 +191,10 @@ docucheck/
 │                         #   decision, store (SQLite + audit chaîné)
 ├── litellm/config.yaml   # Passerelle LLM (Ollama + OpenAI)
 ├── data/synthetic/       # Dossiers fictifs (génération prévue en J2)
-├── docs/                 # PRD.md et TRD.md
+├── docs/                 # PRD.md, TRD.md, schéma d'architecture (.excalidraw + .svg)
 ├── evaluation/           # Harnais d'évaluation + cas synthétiques
-├── tests/                # Tests pytest (règles, décision, provenance, audit, API)
+├── tests/                # Tests pytest (règles, décision, provenance, audit, client Docling, API)
+│   └── fixtures/         # Réponse au format Docling Serve v1 (relevé fictif)
 ├── .github/workflows/    # CI (tests + build Docker)
 ├── docker-compose.yml    # Stack complète
 └── .env.example
