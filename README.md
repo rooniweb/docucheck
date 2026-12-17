@@ -128,7 +128,7 @@ Le harnais rejoue 14 cas synthétiques (`evaluation/cases/regles_v1.json`, dont 
 | LLM cloud | OpenAI GPT-6 Luna | Fallback et comparatif |
 | Orchestration | [n8n](https://n8n.io/) | Webhook, routing, alertes |
 | API | FastAPI + Pydantic v2 | Service Python, schémas validés |
-| Décision | TypeSafe Jev | Score de confiance pondéré |
+| Décision | Règles pondérées en Python (`decision.py`) | Score de confiance, routage vers la revue humaine |
 | UI NL | [Open WebUI](https://github.com/open-webui/open-webui) | Interrogation en langage naturel |
 | Infra | Docker Compose | Déploiement local + Linux |
 | CI | GitHub Actions | Tests + build image |
