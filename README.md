@@ -32,7 +32,7 @@ docker compose up
 | API FastAPI   | http://localhost:8000/docs   | Soumettre un dossier, lire le rapport|
 | n8n           | http://localhost:5678        | Webhook + routage                    |
 | Open WebUI    | http://localhost:3000        | Interroger les dossiers en langage naturel |
-| Docling UI    | http://localhost:5001        | Tester le parsing seul               |
+| Docling UI    | http://localhost:5001/ui     | Tester le parsing seul               |
 | LiteLLM       | http://localhost:4000        | Passerelle LLM                       |
 
 > **GPU (optionnel)** : décommentez la section `deploy.resources` dans `docker-compose.yml` pour Ollama, et la section `vllm` dans `litellm/config.yaml` pour vLLM.
@@ -51,6 +51,7 @@ docker compose up
 | GET | `/dossiers/{id}/audit` | Piste d'audit + `chain_valid` (détection d'altération) |
 
 ```bash
+cd data/synthetic/D03   # dossier fictif, voir « Données synthétiques »
 curl -F dossier_id=D03 -F files=@formulaire.pdf -F files=@cni.pdf \
      -F files=@releve.pdf -F files=@quittance.pdf http://localhost:8000/dossiers/upload
 curl http://localhost:8000/reviews
@@ -65,7 +66,14 @@ curl http://localhost:8000/dossiers/D03/audit
 
 ## Données synthétiques
 
-Le jeu de dossiers PDF entièrement fictifs prévu dans `data/synthetic/` (12 dossiers, **génération prévue au jalon J2**) couvrira :
+12 dossiers d'inscription entièrement fictifs (44 pièces PDF), générés à la demande :
+
+```bash
+pip install -r scripts/requirements.txt
+python scripts/generate_synthetic.py      # → data/synthetic/D01/ … D12/ (formulaire, cni, releve, quittance)
+```
+
+La recette et la vérité terrain sont le même fichier, [`data/synthetic/verite_terrain.json`](data/synthetic/verite_terrain.json) : valeurs imprimées dans chaque pièce, pièces absentes, résultat attendu, pièces rendues en scan. Les pièces natives ont une couche texte ; les scans simulés (inclinaison, flou, taches, JPEG compressé) n'en ont pas et passent par l'OCR de Docling. La génération est reproductible à l'octet près ; les PDF ne sont pas versionnés.
 
 | Cas | Description | Anomalie attendue |
 |-----|-------------|-------------------|
@@ -75,12 +83,14 @@ Le jeu de dossiers PDF entièrement fictifs prévu dans `data/synthetic/` (12 do
 | D04 | Date de naissance incohérente | `MISMATCH_DATE_NAISSANCE` |
 | D05 | Relevé avec année future | `INVALID_ANNEE_DIPLOME` |
 | D06 | Justificatif de domicile absent | `MISSING_JUSTIFICATIF_DOMICILE` |
-| D07 | PDF scanné peu lisible (OCR dégradé) | Warning lisibilité |
+| D07 | Dossier parfait, 4 pièces en scan dégradé | Aucune dans le contenu ; teste la robustesse de l'OCR |
 | D08 | Adresse différente formulaire/domicile | `MISMATCH_ADRESSE` |
-| D09 | Deux pièces manquantes | Deux erreurs complétude |
+| D09 | Identité et relevé manquants | `MISSING_PIECE_IDENTITE`, `MISSING_RELEVE_NOTES` |
 | D10 | Prénom différent entre pièces | `MISMATCH_PRENOM` |
-| D11 | Dossier parfait (modèle API) | Aucune — coût > 0 |
-| D12 | Formulaire illisible + nom incohérent | Deux anomalies |
+| D11 | Dossier parfait, réservé au modèle cloud | Aucune |
+| D12 | Formulaire en scan très dégradé + nom incohérent | `MISMATCH_NOM` |
+
+Les anomalies attendues sont celles d'une lecture parfaite des pièces. Aucune règle ne signale encore la lisibilité d'un scan (signal prévu au jalon J2, exigence F-22). `python -m evaluation.run --cases data/synthetic/verite_terrain.json` vérifie que ces attentes sont cohérentes avec les règles ; ce contrôle ne mesure ni l'OCR ni le LLM.
 
 ---
 
@@ -96,7 +106,7 @@ Le harnais rejoue 14 cas synthétiques (`evaluation/cases/regles_v1.json`, dont 
 
 ### Bout en bout (PDF → décision)
 
-> *À mesurer au jalon J2, avec les PDF synthétiques.*
+> *À mesurer au jalon J2. Les PDF synthétiques et leur vérité terrain existent (voir [Données synthétiques](#données-synthétiques)) ; aucun dossier n'a encore été traité par Docling et un LLM réels.*
 
 ### Classement des dossiers
 
@@ -128,7 +138,7 @@ Le harnais rejoue 14 cas synthétiques (`evaluation/cases/regles_v1.json`, dont 
 | LLM cloud | OpenAI GPT-6 Luna | Fallback et comparatif |
 | Orchestration | [n8n](https://n8n.io/) | Webhook, routing, alertes |
 | API | FastAPI + Pydantic v2 | Service Python, schémas validés |
-| Décision | TypeSafe Jev | Score de confiance pondéré |
+| Décision | Règles pondérées en Python (`decision.py`) | Score de confiance, routage vers la revue humaine |
 | UI NL | [Open WebUI](https://github.com/open-webui/open-webui) | Interrogation en langage naturel |
 | Infra | Docker Compose | Déploiement local + Linux |
 | CI | GitHub Actions | Tests + build image |
@@ -138,15 +148,13 @@ Le harnais rejoue 14 cas synthétiques (`evaluation/cases/regles_v1.json`, dont 
 ## Tests
 
 ```bash
-# Sans Docker
-pip install -r api/requirements.txt pytest pytest-asyncio
+pip install -r api/requirements.txt -r scripts/requirements.txt pytest pytest-asyncio
 pytest tests/ -v
-
-# Dans le conteneur
-docker compose exec api pytest tests/ -v
 ```
 
-Les tests ne nécessitent **ni LLM ni Docling** : règles (`test_verifier.py`), décision (`test_decision.py`), provenance (`test_provenance.py`), stockage et chaîne d'audit (`test_store.py`), harnais d'évaluation (`test_evaluation.py`) et parcours API complet avec Docling et le LLM simulés (`test_api.py` : upload → file de revue → décision → audit, cas d'erreur).
+Les tests se lancent hors conteneur : l'image de l'API ne contient que `api/` et ses dépendances d'exécution (ni `tests/`, ni pytest).
+
+Les tests ne nécessitent **ni LLM ni Docling** : règles (`test_verifier.py`), décision (`test_decision.py`), provenance (`test_provenance.py`), stockage et chaîne d'audit (`test_store.py`), harnais d'évaluation (`test_evaluation.py`), client Docling Serve (`test_docling_client.py` : requête multipart et lecture d'une réponse au format de l'API v1, fixture construite avec docling-core), dossiers PDF synthétiques (`test_synthetic.py` : vérité terrain cohérente avec les règles, pièces présentes ou absentes, texte lu par pypdf et classé dans le bon type, scans sans couche texte, génération reproductible ; ignorés sans `scripts/requirements.txt`) et parcours API complet avec Docling et le LLM simulés (`test_api.py` : upload → file de revue → décision → audit, cas d'erreur).
 
 ---
 
@@ -154,7 +162,8 @@ Les tests ne nécessitent **ni LLM ni Docling** : règles (`test_verifier.py`), 
 
 - **vLLM** : non testé (machine de dev sans GPU NVIDIA). La configuration est documentée dans `litellm/config.yaml` ; l'activation nécessite une machine avec driver CUDA.
 - **Docling OCR** : la précision dépend de la qualité du scan. Les PDFs très dégradés (< 150 dpi) peuvent produire des extractions partielles.
-- **Données synthétiques uniquement** : aucune donnée réelle n'a été utilisée.
+- **Docling Serve** : le client suit le format documenté de l'API v1 (`/v1/convert/file`, sorties JSON + texte) et il est testé sur une réponse construite avec docling-core, mais il n'a pas encore été exécuté contre un serveur Docling réel (prévu au jalon J2).
+- **Données synthétiques uniquement** : aucune donnée réelle n'a été utilisée. Les scans de D07 et D12 sont simulés (inclinaison, flou, taches, compression JPEG) ; ces dégradations n'ont pas été calibrées sur de vrais scans.
 - **Open WebUI** : l'interrogation NL des dossiers traités suppose une intégration RAG (pipeline à connecter) — non finalisée dans cette version.
 - **Persistance** : SQLite (`data/docucheck.db`) en J1, donc une seule instance de l'API ; PostgreSQL prévu en J4.
 - **Sécurité** : pas encore d'authentification sur l'API, CORS ouvert, identifiants par défaut dans `docker-compose.yml` — à durcir avant tout usage hors démonstration (voir [docs/TRD.md](docs/TRD.md#11-sécurité-et-données-personnelles)).
@@ -172,7 +181,7 @@ Le cadrage produit et technique est décrit dans :
 |---|---|---|
 | J0 — Socle | Pipeline Docling → LLM → règles → décision, API, Docker Compose, CI | Livré |
 | J1 — Confiance et traçabilité | File de revue humaine avec seuil, piste d'audit chaînée, provenance des champs, robustesse API, harnais d'évaluation des règles | Livré |
-| J2 — Évaluation bout en bout | PDF synthétiques avec vérité terrain, précision d'extraction, coût et latence mesurés par modèle | Prévu |
+| J2 — Évaluation bout en bout | Client Docling aligné sur l'API v1 de Docling Serve (fait) ; 12 dossiers PDF synthétiques avec vérité terrain, natifs et scans simulés (fait) ; évaluation PDF → décision, précision d'extraction, coût et latence mesurés par modèle (à faire) | Partiel |
 | J3 — Extensibilité | Profils de dossiers déclaratifs (inscription, KYC générique) | Prévu |
 | J4 — Production | Authentification et rôles, PostgreSQL, rétention, OpenTelemetry | Prévu |
 
@@ -189,10 +198,13 @@ docucheck/
 │   └── services/         # Pipeline : docling_client, extractor, provenance, verifier,
 │                         #   decision, store (SQLite + audit chaîné)
 ├── litellm/config.yaml   # Passerelle LLM (Ollama + OpenAI)
-├── data/synthetic/       # Dossiers fictifs (génération prévue en J2)
-├── docs/                 # PRD.md et TRD.md
+├── data/synthetic/       # Vérité terrain des 12 dossiers fictifs (PDF générés, non versionnés)
+├── docs/                 # PRD.md, TRD.md, schéma d'architecture (.excalidraw + .svg)
 ├── evaluation/           # Harnais d'évaluation + cas synthétiques
-├── tests/                # Tests pytest (règles, décision, provenance, audit, API)
+├── scripts/              # generate_synthetic.py (PDF fictifs), init-db.sh
+├── tests/                # Tests pytest (règles, décision, provenance, audit, client Docling,
+│                         #   dossiers synthétiques, API)
+│   └── fixtures/         # Réponse au format Docling Serve v1 (relevé fictif)
 ├── .github/workflows/    # CI (tests + build Docker)
 ├── docker-compose.yml    # Stack complète
 └── .env.example

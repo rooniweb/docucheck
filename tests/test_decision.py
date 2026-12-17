@@ -1,4 +1,4 @@
-"""Tests du moteur de décision TypeSafe Jev (confiance + routage)."""
+"""Tests du moteur de décision par règles pondérées (confiance + routage)."""
 
 from api.models.schemas import DossierDecision
 from api.services.decision import decide

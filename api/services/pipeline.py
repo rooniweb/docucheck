@@ -45,7 +45,7 @@ async def process_dossier(
     for file_path in payload.files:
         try:
             parsed = await docling_client.parse_document(file_path)
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, docling_client.DoclingConversionError) as exc:
             raise UpstreamError("docling", exc) from exc
         parsed_docs.append(parsed)
         total_docling_ms += parsed.parse_latency_ms

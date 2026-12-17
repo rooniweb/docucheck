@@ -1,8 +1,8 @@
-"""Moteur de décision TypeSafe Jev : classifie le dossier avec un score de confiance.
+"""Moteur de décision : classe le dossier et calcule un score de confiance.
 
-TypeSafe Jev est un moteur de règles typées qui produit une décision + score à partir
-de signaux booléens pondérés. Même logique que pour le tri d'e-mails, appliquée ici
-au contrôle de dossiers.
+Moteur de règles pondérées, local et déterministe : la décision et le score sont calculés
+à partir des signaux booléens de la vérification (complétude, cohérence, erreurs,
+avertissements). Aucun modèle ni service externe n'intervient à cette étape.
 """
 from api.core.config import settings
 from api.models.schemas import (
