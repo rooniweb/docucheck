@@ -1,0 +1,5 @@
+# Générateur de dossiers PDF synthétiques (scripts/generate_synthetic.py) et ses tests.
+# Non installé dans l'image de l'API.
+reportlab==5.1.3
+pillow==13.0.0
+pypdf==7.4.0

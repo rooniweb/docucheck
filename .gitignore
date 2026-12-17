@@ -19,9 +19,11 @@ htmlcov/
 # Docker
 *.log
 
-# Données (dossiers uploadés — synthétiques commitables dans data/synthetic/)
+# Données (dossiers uploadés)
 data/uploads/
 data/processed/
+# PDF synthétiques : régénérés par scripts/generate_synthetic.py (vérité terrain versionnée)
+data/synthetic/D[0-9][0-9]/
 
 # OS
 .DS_Store

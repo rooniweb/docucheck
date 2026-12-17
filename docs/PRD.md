@@ -86,13 +86,13 @@ interface web dédiée aux valideurs (l'API et l'OpenAPI `/docs` en tiennent lie
 | F-11 | Détection d'altération de la piste d'audit | **Livré** (J1) — chaîne de hash SHA-256 par dossier |
 | F-12 | Provenance : chaque valeur extraite et chaque anomalie renvoient à la pièce, la page, la position et l'extrait source | **Livré** (J1) — rattachement déterministe par recherche de texte, dans les textes et les cellules de tableaux ; bbox en points, origine en haut à gauche |
 | F-13 | Rapport par dossier : anomalies, métriques de latence, tokens, coût, modèle | **Livré** |
-| F-14 | Harnais d'évaluation reproductible | **Partiel** — couche règles + décision livrée (J1) ; bout en bout PDF → décision prévu (J2) |
+| F-14 | Harnais d'évaluation reproductible | **Partiel** — couche règles + décision livrée (J1) ; jeu PDF avec vérité terrain livré (J2, F-20) ; bout en bout PDF → décision prévu (J2) |
 
 ### Should have
 
 | ID | Exigence | Statut |
 |---|---|---|
-| F-20 | Jeu de dossiers PDF synthétiques (natifs + scans dégradés) avec vérité terrain | **Prévu** (J2) |
+| F-20 | Jeu de dossiers PDF synthétiques (natifs + scans dégradés) avec vérité terrain | **Livré** (J2) — 12 dossiers D01–D12 (44 pièces, dont 5 scans simulés sans couche texte) générés par `scripts/generate_synthetic.py` depuis `data/synthetic/verite_terrain.json` ; pas encore passés dans Docling ni un LLM |
 | F-21 | Évaluation bout en bout : précision d'extraction par champ, décision, coût, latence, par modèle | **Prévu** (J2) |
 | F-22 | Score de confiance intégrant la qualité d'extraction (champs non localisés, lisibilité OCR) | **Prévu** (J2) — le signal `CHAMP_NON_LOCALISE` existe (niveau info) mais n'entre pas encore dans le score |
 | F-23 | Profils de dossiers configurables (pièces requises, champs, règles) pour étendre à d'autres types (ex. KYC générique) | **Prévu** (J3) |
@@ -198,7 +198,7 @@ normalisation des noms R13/R14/R16). Ce jeu sert de test de non-régression, pas
 |---|---|---|
 | **J0 — Socle** | Pipeline Docling → LLM → règles → décision, API FastAPI, pile Docker Compose, CI | **Livré** |
 | **J1 — Confiance et traçabilité** | Piste d'audit chaînée, file de revue humaine avec seuil, provenance des champs, robustesse API, harnais d'évaluation de la couche règles | **Livré** |
-| **J2 — Évaluation bout en bout** | Prérequis fait : client Docling aligné sur l'API v1 de Docling Serve (lecture du DoclingDocument : textes, tableaux, page + bbox). À faire : générateur de dossiers PDF synthétiques (natifs + scans dégradés) avec vérité terrain ; évaluation PDF → décision par modèle (Ollama vs API) ; mesures réelles de précision, coût, latence ; intégration de la qualité d'extraction au score | Partiel |
+| **J2 — Évaluation bout en bout** | Fait : client Docling aligné sur l'API v1 de Docling Serve (lecture du DoclingDocument : textes, tableaux, page + bbox) ; générateur de dossiers PDF synthétiques (natifs + scans dégradés) avec vérité terrain. À faire : évaluation PDF → décision par modèle (Ollama vs API) ; mesures réelles de précision, coût, latence ; intégration de la qualité d'extraction au score | Partiel |
 | **J3 — Extensibilité** | Profils de dossiers déclaratifs (pièces, champs, règles, seuil) ; profil « inscription » migré ; profil d'exemple « KYC générique » ; classification de pièces par profil | Prévu |
 | **J4 — Production** | Authentification et rôles, PostgreSQL, rétention/purge, OpenTelemetry, workflow n8n de notification versionné, durcissement de la configuration Docker | Prévu |
 

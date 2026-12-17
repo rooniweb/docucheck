@@ -88,6 +88,7 @@ HTTP aujourd'hui), PostgreSQL, profils de dossiers, authentification, observabil
 | `api/services/decision.py` | Score pondéré, décision, routage revue | Livré |
 | `api/services/store.py` | Persistance SQLite, transitions de statut, audit chaîné | Livré (J1) |
 | `evaluation/run.py` | Harnais d'évaluation de la couche règles + décision | Livré (J1) |
+| `scripts/generate_synthetic.py` | Génère les 12 dossiers PDF fictifs depuis `data/synthetic/verite_terrain.json` : mise en page commune, rendu natif (reportlab, police Vera embarquée, couche texte) ou scan simulé (Pillow : page en image inclinée, floutée, tachée, JPEG ; aucune couche texte). Sortie reproductible (`invariant=1`, bruit initialisé par dossier et pièce) ; dépendances dans `scripts/requirements.txt`, hors image de l'API | Livré (J2) |
 | Profils de dossiers | Description déclarative des types de dossiers | Prévu (J3) |
 
 ## 4. Modèle de données
@@ -260,10 +261,12 @@ Aujourd'hui, les pièces requises, les champs et les règles sont codés pour l'
 | Client Docling | Requête multipart envoyée à `/v1/convert/file` ; lecture d'une réponse au format Docling Serve v1 (fixture dont le `json_content` est construit avec docling-core 2.110, schéma DoclingDocument 1.13.0) ; bbox, textes de repli, statuts d'échec (`test_docling_client`) | Aucune : transport HTTP simulé (`httpx.MockTransport`) |
 | Intégration API | Upload → rapport → file → revue → audit ; erreurs (415, 413, 409, 422, 400, 502) ; assainissement des noms (`test_api`) | Aucune : Docling et LLM simulés par monkeypatch |
 | Évaluation règles | `python -m evaluation.run` ; garde-fou CI : zéro acceptation automatique à tort (`test_evaluation`) | Aucune |
+| Jeu PDF synthétique | Vérité terrain cohérente avec les règles (12/12 cas, aucune acceptation automatique à tort) ; génération : pièces présentes ou absentes, signature `%PDF-`, texte des pièces natives lu par pypdf et classé dans le bon type par `_classify_type`, valeurs imprimées, scans sans couche texte, sortie identique d'une exécution à l'autre (`test_synthetic`) | reportlab, Pillow, pypdf (`scripts/requirements.txt`) ; tests ignorés s'ils manquent |
 | Évaluation bout en bout | PDF synthétiques → Docling → LLM → décision, par modèle | Prévu (J2) — nécessite la pile Docker et un modèle |
 
-La CI GitHub Actions exécute ruff, pytest et le harnais (résultat publié dans le résumé du job),
-puis construit l'image Docker.
+La CI GitHub Actions exécute ruff (`api/`, `tests/`, `evaluation/`, `scripts/`), pytest avec les
+dépendances du générateur et le harnais (résultat publié dans le résumé du job), puis construit
+l'image Docker.
 
 ## 14. Déploiement
 
@@ -295,4 +298,7 @@ puis construit l'image Docker.
   exécuté contre un serveur réel. Aucune mesure de précision d'extraction, de coût ou de
   latence réelle n'a encore été faite.
 - Le jeu `regles_v1` (14 cas) est petit et étiqueté par l'auteur des règles.
-- Les PDF synthétiques annoncés dans `data/synthetic/` ne sont pas encore générés (J2).
+- Les 12 dossiers PDF synthétiques existent (générés à la demande, non versionnés) mais n'ont
+  pas encore été traités par Docling ni par un LLM. Leurs scans sont simulés ; les dégradations
+  n'ont pas été calibrées sur de vrais scans. Leurs étiquettes décrivent une lecture parfaite
+  des pièces : aucune règle ne signale encore la lisibilité d'un scan (F-22).
