@@ -148,13 +148,11 @@ Le harnais rejoue 14 cas synthétiques (`evaluation/cases/regles_v1.json`, dont 
 ## Tests
 
 ```bash
-# Sans Docker
 pip install -r api/requirements.txt -r scripts/requirements.txt pytest pytest-asyncio
 pytest tests/ -v
-
-# Dans le conteneur
-docker compose exec api pytest tests/ -v
 ```
+
+Les tests se lancent hors conteneur : l'image de l'API ne contient que `api/` et ses dépendances d'exécution (ni `tests/`, ni pytest).
 
 Les tests ne nécessitent **ni LLM ni Docling** : règles (`test_verifier.py`), décision (`test_decision.py`), provenance (`test_provenance.py`), stockage et chaîne d'audit (`test_store.py`), harnais d'évaluation (`test_evaluation.py`), client Docling Serve (`test_docling_client.py` : requête multipart et lecture d'une réponse au format de l'API v1, fixture construite avec docling-core), dossiers PDF synthétiques (`test_synthetic.py` : vérité terrain cohérente avec les règles, pièces présentes ou absentes, texte lu par pypdf et classé dans le bon type, scans sans couche texte, génération reproductible ; ignorés sans `scripts/requirements.txt`) et parcours API complet avec Docling et le LLM simulés (`test_api.py` : upload → file de revue → décision → audit, cas d'erreur).
 
